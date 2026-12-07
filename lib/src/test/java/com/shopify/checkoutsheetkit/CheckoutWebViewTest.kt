@@ -47,6 +47,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 
 @RunWith(RobolectricTestRunner::class)
@@ -74,6 +75,8 @@ class CheckoutWebViewTest {
         assertThat(view.visibility).isEqualTo(VISIBLE)
         assertThat(view.settings.javaScriptEnabled).isTrue
         assertThat(view.settings.domStorageEnabled).isTrue
+        assertThat(view.settings.useWideViewPort).isTrue
+        assertThat(view.settings.loadWithOverviewMode).isTrue
         assertThat(view.layoutParams.height).isEqualTo(MATCH_PARENT)
         assertThat(view.layoutParams.width).isEqualTo(MATCH_PARENT)
         assertThat(view.id).isNotNull
@@ -151,6 +154,7 @@ class CheckoutWebViewTest {
             val isPreload = true
             val view = CheckoutWebView.cacheableCheckoutView(URL, activity, isPreload)
             val shadow = shadowOf(view)
+            shadowOf(Looper.getMainLooper()).idle()
             shadow.webViewClient.onPageFinished(view, URL)
 
             val regex = Pattern.compile(
@@ -168,6 +172,7 @@ class CheckoutWebViewTest {
             val isPreload = false
             val view = CheckoutWebView.cacheableCheckoutView(URL, activity, isPreload)
             val shadow = shadowOf(view)
+            shadowOf(Looper.getMainLooper()).idle()
             shadow.webViewClient.onPageFinished(view, URL)
 
             val regex = Pattern.compile(
@@ -176,6 +181,34 @@ class CheckoutWebViewTest {
                 Pattern.DOTALL
             )
             assertThat(shadow.lastEvaluatedJavascript).matches(regex)
+        }
+    }
+
+    @Test
+    fun `records one load duration per explicit checkout load on the same view`() {
+        withPreloadingEnabled {
+            val mainLooper = shadowOf(Looper.getMainLooper())
+            ShopifyCheckoutSheetKit.preload(URL, activity)
+            mainLooper.idle()
+            val view = requireNotNull(CheckoutWebView.cacheEntry).view
+            val shadow = shadowOf(view)
+            mainLooper.idleFor(2, TimeUnit.SECONDS)
+            shadow.webViewClient.onPageFinished(view, URL)
+            assertThat(shadow.lastEvaluatedJavascript)
+                .contains("checkout_finished_loading", "\"value\":2000,", "\"preloading\":\"true\"")
+
+            ShopifyCheckoutSheetKit.present(URL, activity, noopDefaultCheckoutEventProcessor(activity))
+            mainLooper.idleFor(10, TimeUnit.MINUTES)
+            shadow.webViewClient.onPageFinished(view, "$URL/next")
+            assertThat(shadow.lastEvaluatedJavascript).contains("dispatchMessage('presented')")
+
+            ShopifyCheckoutSheetKit.preload(URL, activity)
+            shadow.webViewClient.onPageFinished(view, "$URL/next")
+            assertThat(shadow.lastEvaluatedJavascript).contains("dispatchMessage('presented')")
+            mainLooper.idleFor(3, TimeUnit.SECONDS)
+            shadow.webViewClient.onPageFinished(view, URL)
+            assertThat(shadow.lastEvaluatedJavascript)
+                .contains("checkout_finished_loading", "\"value\":3000,", "\"preloading\":\"false\"")
         }
     }
 
