@@ -5,11 +5,6 @@ on:
     types:
       - published
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Existing 3.x.y library patch release tag (optional v prefix)'
-        required: true
-        type: string
 
 jobs:
   build:
@@ -17,28 +12,25 @@ jobs:
       name: Central Repository Deployment
 
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
     
     env:
       OSSRH_API_BASE_URL: https://ossrh-staging-api.central.sonatype.com
 
     steps:
-      # Check before checkout: the historical 4.0.0 tag still contains the old selector.
-      - name: Reject Retired Relocation Release
-        if: contains(fromJSON('["4.0.0", "v4.0.0"]'), github.event.release.tag_name || inputs.tag)
-        run: |
-          echo "The one-time 4.0.0 relocation is already published; only 3.x maintenance releases are supported." >&2
-          exit 1
-
+      # Deliberately no `ref:`: the default checks out GITHUB_SHA, the commit captured when the run
+      # was created, so a tag moved while the deployment awaits approval cannot change what is built.
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
-          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
 
       - name: Select Publication
         id: publication
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: bash scripts/release_publication.sh "$RELEASE_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Install JDK 1.17
