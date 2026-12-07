@@ -16,7 +16,7 @@ def resolveEnvVarValue(name, defaultValue) {
     return rawValue ? rawValue : defaultValue
 }
 
-def versionName = resolveEnvVarValue("CHECKOUT_SHEET_KIT_VERSION", "3.7.1")
+def versionName = resolveEnvVarValue("CHECKOUT_SHEET_KIT_VERSION", "3.7.2")
 
 ext {
     app_compat_version = '1.7.1'
@@ -31,7 +31,7 @@ ext {
     mockito_core_version = '4.11.0'
     mockito_kotlin_version = '4.1.0'
     assertj_version = '3.27.7'
-    awaitility_version = '4.3.0'
+    awaitility_version = '4.4.0'
     detekt_formatting_version = '1.23.8'
 }
 

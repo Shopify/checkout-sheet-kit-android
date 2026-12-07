@@ -27,6 +27,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -66,7 +67,7 @@ internal class CheckoutWebView(context: Context, attributeSet: AttributeSet? = n
         }
     }
 
-    private var initLoadTime: Long = -1
+    private var pendingLoadStartedAt: Long? = null
 
     init {
         webViewClient = CheckoutWebViewClient()
@@ -106,9 +107,10 @@ internal class CheckoutWebView(context: Context, attributeSet: AttributeSet? = n
 
     fun loadCheckout(url: String, isPreload: Boolean) {
         log.d(LOG_TAG, "Loading checkout with url $url. IsPreload: $isPreload.")
-        initLoadTime = System.currentTimeMillis()
-        this.isPreload = isPreload
+        val startedAt = SystemClock.elapsedRealtime()
         Handler(Looper.getMainLooper()).post {
+            pendingLoadStartedAt = startedAt
+            this.isPreload = isPreload
             val headers = if (isPreload) mutableMapOf("Shopify-Purpose" to "prefetch") else mutableMapOf()
             loadUrl(url, headers)
         }
@@ -136,20 +138,22 @@ internal class CheckoutWebView(context: Context, attributeSet: AttributeSet? = n
 
         override fun onPageFinished(view: WebView, url: String) {
             super.onPageFinished(view, url)
-            log.d(LOG_TAG, "onPageFinished called $url, emitting instrumentation message.")
+            log.d(LOG_TAG, "onPageFinished called $url.")
             loadComplete = true
-            val timeToLoad = System.currentTimeMillis() - initLoadTime
-            checkoutBridge.sendMessage(
-                view,
-                CheckoutBridge.SDKOperation.Instrumentation(
-                    InstrumentationPayload(
-                        name = "checkout_finished_loading",
-                        value = timeToLoad,
-                        type = histogram,
-                        tags = mapOf("preloading" to isPreload.toString()),
+            pendingLoadStartedAt?.let { startedAt ->
+                pendingLoadStartedAt = null
+                checkoutBridge.sendMessage(
+                    view,
+                    CheckoutBridge.SDKOperation.Instrumentation(
+                        InstrumentationPayload(
+                            name = "checkout_finished_loading",
+                            value = SystemClock.elapsedRealtime() - startedAt,
+                            type = histogram,
+                            tags = mapOf("preloading" to isPreload.toString()),
+                        )
                     )
                 )
-            )
+            }
             getEventProcessor().onCheckoutViewLoadComplete()
         }
 
