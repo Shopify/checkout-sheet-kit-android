@@ -86,10 +86,12 @@ This repository can still publish 3.x maintenance releases using the existing AA
 
 ## Publishing a 3.x maintenance release
 
-The workflow accepts only stable `3.x.y` tags (optionally prefixed with `v`) and selects
-the existing `release` AAR publication. All other major versions, including the retired
-`4.0.0` relocation tag, and prerelease tags are rejected. The workflow selects the
-publication explicitly rather than using the aggregate `publish` task.
+The workflow accepts only stable `3.x.y` tags and selects the existing `release` AAR
+publication. All other major versions, including the retired `4.0.0` relocation tag,
+and prerelease tags are rejected. The workflow selects the publication explicitly rather
+than using the aggregate `publish` task. The **Central Repository Deployment** environment
+only admits tags matching `3.*` and requires approval from a `checkout-kit-maintainers`
+member other than the person who started the run.
 
 The workflow checks out the release tag and passes its normalized version as
 `CHECKOUT_SHEET_KIT_VERSION`, keeping the Maven version and SDK build version aligned
@@ -100,10 +102,13 @@ instead of falling back to the version in `lib/build.gradle`.
 2. Create a stable 3.x tag on the patch commit and publish its GitHub release.
 3. Use the existing deployment approval process and review the staged AAR publication.
 
-For manual publishing or retrying a release, dispatch **Deploy to Maven Central** with
-the existing release tag in its required `tag` input. It builds that tag, not the
-workflow's selected branch. Published Central versions are immutable; only retry when
-the version has not already been released.
+For manual publishing or retrying a release, run **Deploy to Maven Central** with
+**Use workflow from** set to the release tag. It builds exactly that tag; runs started
+from a branch are rejected by the deployment environment. Published Central versions are
+immutable; only retry when the version has not already been released.
+
+GitHub releases are immutable too: once a release is published, its tag cannot be moved
+or deleted and its name cannot be reused, so fix a bad release with a new patch version.
 
 Run routing regression tests locally with:
 
