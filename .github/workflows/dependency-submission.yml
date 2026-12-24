@@ -1,0 +1,57 @@
+name: Gradle Dependency Submission
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/dependency-submission.yml
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        build-root: ['.', 'samples/MobileBuyIntegration']
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: zulu
+          java-version: 17
+
+      - name: Set up sample app environment
+        if: matrix.build-root == 'samples/MobileBuyIntegration'
+        working-directory: ${{ matrix.build-root }}
+        run: cp .env.example .env
+
+      - name: Generate dependency graph
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          build-root-directory: ${{ matrix.build-root }}
+          dependency-graph: generate-and-upload
+          artifact-retention-days: 1
+
+      - name: Verify the graph contains Maven packages
+        run: jq -e 'any(.manifests[].resolved[]; .package_url | startswith("pkg:maven/"))' dependency-graph-reports/*.json
+
+  submit:
+    if: github.event_name == 'push'
+    needs: generate
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      - name: Submit dependency graphs to GitHub
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          dependency-graph: download-and-submit
+          cache-disabled: true
